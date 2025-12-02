@@ -7,36 +7,24 @@ import {
 	TextArea,
 	Top,
 } from "@toss/tds-mobile";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useSurvey } from "../../contexts/SurveyContext";
-import { createSurveyQuestion } from "../../service/form";
-import { isLongAnswerQuestion } from "../../types/survey";
+import { useQuestionByType } from "./hooks/useQuestionByType";
+import { useCreateSurveyQuestion } from "./hooks/useQuestionMutations";
 
 export const LongAnswerPage = () => {
 	const { state, updateQuestion } = useSurvey();
+	const { mutate: createSurveyQuestion } = useCreateSurveyQuestion();
 	const navigate = useNavigate();
-	const [searchParams] = useSearchParams();
-	const questionIdFromUrl = searchParams.get("questionId");
 
-	const questions = state.survey.question;
-	const targetQuestion = questionIdFromUrl
-		? questions.find(
-				(q) =>
-					q.questionId.toString() === questionIdFromUrl &&
-					q.type === "longAnswer",
-			)
-		: questions
-				.filter((q) => q.type === "longAnswer")
-				.sort((a, b) => b.questionOrder - a.questionOrder)[0];
-
-	const question = isLongAnswerQuestion(targetQuestion)
-		? targetQuestion
-		: undefined;
-
-	const questionId = question?.questionId.toString();
-	const isRequired = question?.isRequired ?? false;
-	const title = question?.title;
-	const description = question?.description;
+	const {
+		question,
+		questionId,
+		questionIdFromUrl,
+		isRequired,
+		title,
+		description,
+	} = useQuestionByType("longAnswer");
 
 	const handleRequiredChange = (checked: boolean) => {
 		if (questionId) {
@@ -46,28 +34,36 @@ export const LongAnswerPage = () => {
 		}
 	};
 
-	const handleSubmit = async () => {
+	const handleSubmit = () => {
 		if (!questionId) {
 			return;
 		}
 
-		const result = await createSurveyQuestion({
-			surveyId: state.surveyId ?? 0,
-			questionInfo: {
-				questionType: "LONG",
-				title: title ?? "",
-				description: description ?? "",
-				questionOrder: question?.questionOrder ?? 0,
+		createSurveyQuestion(
+			{
+				surveyId: state.surveyId ?? 0,
+				questionInfo: {
+					questionType: "LONG",
+					title: title ?? "",
+					description: description ?? "",
+					questionOrder: question?.questionOrder ?? 0,
+				},
 			},
-		});
+			{
+				onSuccess: (result) => {
+					if (result.success) {
+						updateQuestion(questionId, {
+							questionId: result.result.questionId,
+						});
 
-		if (result.success && typeof result !== "string") {
-			updateQuestion(questionId, {
-				questionId: result.result.questionId,
-			});
-
-			navigate(-1);
-		}
+						navigate(-1);
+					}
+				},
+				onError: (error) => {
+					console.error("질문 생성 실패:", error);
+				},
+			},
+		);
 	};
 
 	const handleTitleAndDescriptionEdit = () => {

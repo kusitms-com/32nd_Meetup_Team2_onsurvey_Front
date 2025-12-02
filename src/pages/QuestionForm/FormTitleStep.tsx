@@ -1,40 +1,25 @@
 import { adaptive } from "@toss/tds-colors";
 import { FixedBottomCTA, TextArea, Top } from "@toss/tds-mobile";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useMultiStep } from "../../contexts/MultiStepContext";
 import { useSurvey } from "../../contexts/SurveyContext";
-import { createSurvey, patchSurvey } from "../../service/form";
+import { useCreateSurvey, usePatchSurvey } from "./hooks/useSurveyMutation";
 
 export const FormTitleStep = () => {
-	const {
-		state,
-		setTitle,
-		setDescription,
-		setTitleStepCompleted,
-		setSurveyId,
-	} = useSurvey();
-	const { handleStepChange } = useMultiStep();
+	const { state, setTitle, setDescription, setSurveyId } = useSurvey();
+	const { setSurveyStep } = useMultiStep();
+	const { mutate: createSurvey, isPending: isCreateSurveyPending } =
+		useCreateSurvey();
+	const { mutate: patchSurvey, isPending: isPatchSurveyPending } =
+		usePatchSurvey();
 
-	const step = state.titleStepCompleted;
-	const hasInitialized = useRef(false);
-	const [isSubmitting, setIsSubmitting] = useState(false);
+	const [step, setStep] = useState(false);
 
 	useEffect(() => {
-		if (
-			!hasInitialized.current &&
-			!state.titleStepCompleted &&
-			state.survey.title.trim() &&
-			state.survey.description.trim()
-		) {
-			setTitleStepCompleted(true);
-			hasInitialized.current = true;
+		if (!step && state.survey.title.trim() && state.survey.description.trim()) {
+			setStep(true);
 		}
-	}, [
-		state.titleStepCompleted,
-		state.survey.title,
-		state.survey.description,
-		setTitleStepCompleted,
-	]);
+	}, [step, state.survey.title, state.survey.description]);
 
 	const handleTitleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
 		setTitle(e.target.value);
@@ -46,39 +31,48 @@ export const FormTitleStep = () => {
 	};
 
 	const handleNext = () => {
-		setTitleStepCompleted(true);
+		setStep(true);
 	};
 
-	const handleNextPage = async () => {
-		if (isSubmitting) return;
-		setIsSubmitting(true);
+	const handleNextPage = () => {
+		if (isCreateSurveyPending || isPatchSurveyPending) return;
 
 		if (state.surveyId) {
 			// 수정 모드
-			const result = await patchSurvey({
-				surveyId: state.surveyId,
-				title: state.survey.title,
-				description: state.survey.description,
-			});
-
-			if (result.success) {
-				handleStepChange(1);
-			}
+			patchSurvey(
+				{
+					surveyId: state.surveyId,
+					title: state.survey.title,
+					description: state.survey.description,
+				},
+				{
+					onSuccess: (data) => {
+						setSurveyId(data.result.surveyId);
+						setSurveyStep(1);
+					},
+					onError: (error) => {
+						console.error("설문 수정 실패:", error);
+					},
+				},
+			);
 		} else {
 			// 생성 모드
-			const result = await createSurvey({
-				title: state.survey.title,
-				description: state.survey.description,
-			});
-
-			if (result.success) {
-				const { surveyId } = result.result;
-				setSurveyId(surveyId);
-				handleStepChange(1);
-			}
+			createSurvey(
+				{
+					title: state.survey.title,
+					description: state.survey.description,
+				},
+				{
+					onSuccess: (data) => {
+						setSurveyId(data.result.surveyId);
+						setSurveyStep(1);
+					},
+					onError: (error) => {
+						console.error("설문 생성 실패:", error);
+					},
+				},
+			);
 		}
-
-		setIsSubmitting(false);
 	};
 
 	return (
@@ -149,7 +143,11 @@ export const FormTitleStep = () => {
 			)}
 			{step && (
 				<FixedBottomCTA
-					disabled={isSubmitting || !state.survey.description.trim()}
+					disabled={
+						isCreateSurveyPending ||
+						isPatchSurveyPending ||
+						!state.survey.description.trim()
+					}
 					onClick={handleNextPage}
 				>
 					확인

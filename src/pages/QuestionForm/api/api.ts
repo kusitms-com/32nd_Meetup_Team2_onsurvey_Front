@@ -1,5 +1,5 @@
-import type { QuestionInfo } from "../../types/survey";
-import { api } from "../axios";
+import { api } from "../../../service/axios";
+
 import type {
 	CreateFormRequest,
 	CreateFormResponse,
@@ -75,19 +75,6 @@ export const createForm = async ({
 	return data;
 };
 
-export const saveAsDraft = async (
-	questionInfo: QuestionInfo,
-): Promise<CreateSurveyQuestionResponse> => {
-	const { data } = await api.put<
-		CreateSurveyQuestionResponse,
-		QuestionInfo["info"]
-	>(
-		`/v1/survey-form/surveys/${questionInfo.surveyId}/questions`,
-		questionInfo.info,
-	);
-	return data;
-};
-
 /**
  * 질문들을 서버 형식으로 변환하여 저장
  */
@@ -102,7 +89,6 @@ export const saveQuestions = async ({
 		CreateSurveyQuestionResponse,
 		ServerQuestionRequest
 	>(`/v1/survey-form/surveys/${surveyId}/questions`, questions);
-	console.log("data", data);
 	return data;
 };
 

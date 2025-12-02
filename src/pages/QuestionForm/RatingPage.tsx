@@ -8,35 +8,27 @@ import {
 	Text,
 	Top,
 } from "@toss/tds-mobile";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { RatingLabelEditBottomSheet } from "../../components/form/bottomSheet/RatingLabelEditBottomSheete";
+import { useNavigate } from "react-router-dom";
 import { useSurvey } from "../../contexts/SurveyContext";
 import { useModal } from "../../hooks/UseToggle";
-import { createSurveyQuestion } from "../../service/form";
-import { isRatingQuestion } from "../../types/survey";
+import { RatingLabelEditBottomSheet } from "./components/bottomSheet/RatingLabelEditBottomSheete";
+import { useQuestionByType } from "./hooks/useQuestionByType";
+import { useCreateSurveyQuestion } from "./hooks/useQuestionMutations";
 
 export const RatingPage = () => {
 	const { state, updateQuestion } = useSurvey();
+	const { mutate: createSurveyQuestion } = useCreateSurveyQuestion();
 	const navigate = useNavigate();
-	const [searchParams] = useSearchParams();
-	const questionIdFromUrl = searchParams.get("questionId");
 
-	const questions = state.survey.question;
-	const targetQuestion = questionIdFromUrl
-		? questions.find(
-				(q) =>
-					q.questionId.toString() === questionIdFromUrl && q.type === "rating",
-			)
-		: questions
-				.filter((q) => q.type === "rating")
-				.sort((a, b) => b.questionOrder - a.questionOrder)[0];
+	const {
+		question,
+		questionId,
+		questionIdFromUrl,
+		isRequired,
+		title,
+		description,
+	} = useQuestionByType("rating");
 
-	const question = isRatingQuestion(targetQuestion)
-		? targetQuestion
-		: undefined;
-
-	const questionId = question?.questionId.toString();
-	const isRequired = question?.isRequired ?? false;
 	const minValue = question?.minValue ?? "내용 입력하기";
 	const maxValue = question?.maxValue ?? "내용 입력하기";
 	const ratingCount = question?.rate ?? 10;
@@ -92,9 +84,6 @@ export const RatingPage = () => {
 		}
 	};
 
-	const title = question?.title;
-	const description = question?.description;
-
 	const handleTitleAndDescriptionEdit = () => {
 		if (questionIdFromUrl) {
 			navigate(`/createForm/rating/edit?questionId=${questionIdFromUrl}`);
@@ -103,28 +92,36 @@ export const RatingPage = () => {
 		}
 	};
 
-	const handleConfirm = async () => {
+	const handleConfirm = () => {
 		if (!questionId) {
 			return;
 		}
 
-		const result = await createSurveyQuestion({
-			surveyId: state.surveyId ?? 0,
-			questionInfo: {
-				questionType: "RATING",
-				title: title ?? "",
-				description: description ?? "",
-				questionOrder: question?.questionOrder ?? 0,
+		createSurveyQuestion(
+			{
+				surveyId: state.surveyId ?? 0,
+				questionInfo: {
+					questionType: "RATING",
+					title: title ?? "",
+					description: description ?? "",
+					questionOrder: question?.questionOrder ?? 0,
+				},
 			},
-		});
+			{
+				onSuccess: (result) => {
+					if (result.success) {
+						updateQuestion(questionId, {
+							questionId: result.result.questionId,
+						});
 
-		if (result.success && typeof result !== "string") {
-			updateQuestion(questionId, {
-				questionId: result.result.questionId,
-			});
-
-			navigate(-1);
-		}
+						navigate(-1);
+					}
+				},
+				onError: (error) => {
+					console.error("질문 생성 실패:", error);
+				},
+			},
+		);
 	};
 
 	return (

@@ -8,35 +8,26 @@ import {
 	Top,
 } from "@toss/tds-mobile";
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useSurvey } from "../../contexts/SurveyContext";
-import { createSurveyQuestion } from "../../service/form";
-import { isNPSQuestion } from "../../types/survey";
+import { useQuestionByType } from "./hooks/useQuestionByType";
+import { useCreateSurveyQuestion } from "./hooks/useQuestionMutations";
 
 export const NPSPage = () => {
 	const { state, updateQuestion } = useSurvey();
+	const { mutate: createSurveyQuestion } = useCreateSurveyQuestion();
 	const navigate = useNavigate();
-	const [searchParams] = useSearchParams();
-	const questionIdFromUrl = searchParams.get("questionId");
 
 	const [score, setScore] = useState<number | null>(null);
 
-	const questions = state.survey.question;
-	const targetQuestion = questionIdFromUrl
-		? questions.find(
-				(q) =>
-					q.questionId.toString() === questionIdFromUrl && q.type === "nps",
-			)
-		: questions
-				.filter((q) => q.type === "nps")
-				.sort((a, b) => b.questionOrder - a.questionOrder)[0];
-
-	const question = isNPSQuestion(targetQuestion) ? targetQuestion : undefined;
-
-	const questionId = question?.questionId.toString();
-	const isRequired = question?.isRequired;
-	const title = question?.title;
-	const description = question?.description;
+	const {
+		question,
+		questionId,
+		questionIdFromUrl,
+		isRequired,
+		title,
+		description,
+	} = useQuestionByType("nps");
 
 	const handleRequiredChange = (checked: boolean) => {
 		if (questionId) {
@@ -54,28 +45,36 @@ export const NPSPage = () => {
 		}
 	};
 
-	const handleConfirm = async () => {
+	const handleConfirm = () => {
 		if (!questionId) {
 			return;
 		}
 
-		const result = await createSurveyQuestion({
-			surveyId: state.surveyId ?? 0,
-			questionInfo: {
-				questionType: "NPS",
-				title: title ?? "",
-				description: description ?? "",
-				questionOrder: question?.questionOrder ?? 0,
+		createSurveyQuestion(
+			{
+				surveyId: state.surveyId ?? 0,
+				questionInfo: {
+					questionType: "NPS",
+					title: title ?? "",
+					description: description ?? "",
+					questionOrder: question?.questionOrder ?? 0,
+				},
 			},
-		});
+			{
+				onSuccess: (result) => {
+					if (result.success) {
+						updateQuestion(questionId, {
+							questionId: result.result.questionId,
+						});
 
-		if (result.success && typeof result !== "string") {
-			updateQuestion(questionId, {
-				questionId: result.result.questionId,
-			});
-
-			navigate(-1);
-		}
+						navigate(-1);
+					}
+				},
+				onError: (error) => {
+					console.error("질문 생성 실패:", error);
+				},
+			},
+		);
 	};
 
 	return (

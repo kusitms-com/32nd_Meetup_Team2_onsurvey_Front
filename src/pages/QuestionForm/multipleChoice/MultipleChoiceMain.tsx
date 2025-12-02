@@ -8,41 +8,26 @@ import {
 	ListRow,
 	Switch,
 } from "@toss/tds-mobile";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { QuestionSelectionBottomSheet } from "../../../components/form/bottomSheet/QuestionSelectionBottomSheet";
-import { CreateMultiChoiceBottomSheet } from "../../../components/form/multipleChoice/CreateMultiChoiceBottomSheet";
-import { SelectionLimitBottomSheet } from "../../../components/form/multipleChoice/SelectionLimitBottomSheet";
+import { useNavigate } from "react-router-dom";
 import { useSurvey } from "../../../contexts/SurveyContext";
 import { useModal } from "../../../hooks/UseToggle";
-import { createSurveyQuestion } from "../../../service/form";
-import { isMultipleChoiceQuestion } from "../../../types/survey";
+import { CreateMultiChoiceBottomSheet } from "../components/bottomSheet/CreateMultiChoiceBottomSheet";
+import { QuestionSelectionBottomSheet } from "../components/bottomSheet/QuestionSelectionBottomSheet";
+import { SelectionLimitBottomSheet } from "../components/bottomSheet/SelectionLimitBottomSheet";
+import { useQuestionByType } from "../hooks/useQuestionByType";
+import { useCreateSurveyQuestion } from "../hooks/useQuestionMutations";
 
 export const MultipleChoiceMain = () => {
 	const { state, updateQuestion } = useSurvey();
+	const { mutate: createSurveyQuestion } = useCreateSurveyQuestion();
 
 	const navigate = useNavigate();
-	const [searchParams] = useSearchParams();
-	const questionIdFromUrl = searchParams.get("questionId");
 
-	const questions = state.survey.question;
-	const targetQuestion = questionIdFromUrl
-		? questions.find(
-				(q) =>
-					q.questionId.toString() === questionIdFromUrl &&
-					q.type === "multipleChoice",
-			)
-		: questions
-				.filter((q) => q.type === "multipleChoice")
-				.sort((a, b) => b.questionOrder - a.questionOrder)[0];
+	const { question, questionId, isRequired, title, description } =
+		useQuestionByType("multipleChoice");
 
-	const question = isMultipleChoiceQuestion(targetQuestion)
-		? targetQuestion
-		: undefined;
-
-	const questionId = question?.questionId.toString();
 	const maxChoice = question?.maxChoice;
 	const options = question?.option ?? [];
-	const isRequired = question?.isRequired ?? false;
 
 	const { isOpen, handleOpen, handleClose } = useModal(false);
 
@@ -88,28 +73,36 @@ export const MultipleChoiceMain = () => {
 		}
 	};
 
-	const handleConfirm = async () => {
+	const handleConfirm = () => {
 		if (!questionId) {
 			return;
 		}
 
-		const result = await createSurveyQuestion({
-			surveyId: state.surveyId ?? 0,
-			questionInfo: {
-				questionType: "CHOICE",
-				title: question?.title ?? "",
-				description: question?.description ?? "",
-				questionOrder: question?.questionOrder ?? 0,
+		createSurveyQuestion(
+			{
+				surveyId: state.surveyId ?? 0,
+				questionInfo: {
+					questionType: "CHOICE",
+					title: title ?? "",
+					description: description ?? "",
+					questionOrder: question?.questionOrder ?? 0,
+				},
 			},
-		});
-		console.log(result);
-		if (result.success && typeof result !== "string") {
-			updateQuestion(questionId, {
-				questionId: result.result.questionId,
-			});
+			{
+				onSuccess: (result) => {
+					if (result.success) {
+						updateQuestion(questionId, {
+							questionId: result.result.questionId,
+						});
 
-			navigate(-1);
-		}
+						navigate(-1);
+					}
+				},
+				onError: (error) => {
+					console.error("질문 생성 실패:", error);
+				},
+			},
+		);
 	};
 
 	return (
